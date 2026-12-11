@@ -39,12 +39,14 @@
 
 ## 安装
 
-这个仓库的根目录就是插件文件夹，里面能看到 `manifest.json`。
+准备好的压缩包在 `dist/x-liusu-zh.zip`。解压之后，那个文件夹的根目录里就能看到 `manifest.json`。
+
+从仓库直接加载时，选 `extension` 文件夹，不要选仓库根目录。
 
 1. 打开 Chrome，地址栏输入 `chrome://extensions/` 并回车。
 2. 打开右上角的**开发者模式**。
 3. 点左上角的**加载已解压的扩展程序**。
-4. 选中这个仓库文件夹。
+4. 选中解压后的文件夹（或仓库里的 `extension`）。
 5. 打开 [https://x.com](https://x.com) 并登录，刷新时间线。
 
 徽章出现在每条帖子右上角菜单旁边，形如 `🌱 500/h`。收藏数写在收藏按钮里。右上角「本页流速」可以按住标题拖动，点一行会滚到对应帖子。
@@ -77,20 +79,6 @@ npm run pack      # 生成 dist/x-liusu-zh.zip
 - 流速依赖 X 页面结构和 GraphQL 字段，X 改版后徽章或收藏数可能对不上。
 - 广告帖会被跳过。转帖用这条转帖自己的浏览量，不换成原帖的数。
 - 浏览量尚未公开（接口没有 `EnabledWithCount`）的帖子不显示徽章。
-
-## 仓库里的图片
-
-这个仓库里的文件都是文本。四张 PNG 图片（三张插件图标和微信赞赏码）以文本形式存在 `icons/` 里，文件名以 `.png.b64` 结尾。赞赏码另外已经直接写进 `settings.html` 和 `src/bridge.js`，所以不还原图片，设置里的赞赏码也会显示。
-
-从仓库加载之前，在仓库根目录运行一次：
-
-```bash
-python3 restore_images.py
-```
-
-它会生成 `icons/icon16.png`、`icons/icon48.png`、`icons/icon128.png`、`icons/wechat-reward.png`，并恢复带图标的 `manifest.json`。之后这个文件夹就是完整的插件，内容和发布的 v4 压缩包一致。
-
-不运行也可以加载，只是工具栏上会显示 Chrome 的默认图标。
 
 ## 许可
 
