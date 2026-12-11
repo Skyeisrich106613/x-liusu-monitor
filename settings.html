@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>流速监视设置</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main class="sheet">
+    <h1>设置</h1>
+
+    <section>
+      <h2>目前版本</h2>
+      <p id="version">读取中</p>
+    </section>
+
+    <section>
+      <h2>赞赏码</h2>
+      <p>觉得好用的话，可以投喂一下作者</p>
+      <p>用微信扫一扫下面的赞赏码</p>
+      <img id="wechat-reward" alt="微信赞赏码" src="icons/wechat-reward.png" width="320" height="320">
+    </section>
+
+    <section>
+      <h2>悬浮开关</h2>
+      <label class="check">
+        <input id="leaderboard" type="checkbox">
+        <span>显示本页流速</span>
+      </label>
+      <p class="hint">关掉后，页面右上角还会留下「设置」，从那里可以再打开。排行榜上的 × 只是暂时收起。</p>
+    </section>
+
+    <section>
+      <h2>透明度调节</h2>
+      <label>
+        <span>透明度 <strong id="opacity-label">100%</strong></span>
+        <input id="opacity" type="range" min="35" max="100" step="5" value="100">
+      </label>
+    </section>
+
+    <p id="status" role="status"></p>
+  </main>
+  <script src="src/metrics.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

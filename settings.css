@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light dark;
+  font-family: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #0f1419;
+  color: #e7e9ea;
+}
+
+.sheet {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+}
+
+h1 {
+  margin: 0 0 18px;
+  font-size: 22px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+section {
+  margin: 0 0 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #2f3336;
+}
+
+p {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
+#version {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.hint,
+#status {
+  color: #8b98a5;
+  font-size: 13px;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: #1d9bf0;
+}
+
+#wechat-reward {
+  display: block;
+  width: min(320px, 100%);
+  height: auto;
+  margin-top: 8px;
+  background: #fff;
+  border-radius: 12px;
+}
+
+#wechat-reward[hidden] {
+  display: none;
+}
