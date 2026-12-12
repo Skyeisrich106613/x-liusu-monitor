@@ -134,11 +134,22 @@
     return match ? match[1] : '';
   }
 
+  function postArticles() {
+    var classic = Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
+    if (classic.length) return classic;
+    return Array.from(document.querySelectorAll('article')).filter(function (article) {
+      var parentArticle = article.parentElement && article.parentElement.closest('article');
+      if (parentArticle) return false;
+      return owned(article, 'a[href*="/status/"]').length > 0;
+    });
+  }
+
   function articleId(article) {
     var links = owned(article, 'a[href*="/status/"]');
     var timeLink = null;
     for (var i = 0; i < links.length; i++) {
-      if (links[i].querySelector('time')) {
+      var idAttr = links[i].getAttribute('id') || '';
+      if (links[i].querySelector('time') || /-time$/.test(idAttr)) {
         timeLink = links[i];
         break;
       }
@@ -159,7 +170,9 @@
   }
 
   function headerRow(article) {
-    var caret = owned(article, '[data-testid="caret"]')[0];
+    var caret = owned(article, '[data-testid="caret"]')[0]
+      || owned(article, 'button[data-slot="xds-menu-trigger"]')[0]
+      || owned(article, 'button[aria-label="More"], button[aria-label="更多"]')[0];
     var name = owned(article, '[data-testid="User-Name"]')[0];
     if (caret) {
       var node = caret.parentElement;
@@ -175,7 +188,23 @@
     var block = owned(article, '[data-testid="User-Name"]')[0];
     var name = '';
     var screenName = '';
-    if (!block) return { name: name, screenName: screenName };
+    if (!block) {
+      var texts = owned(article, 'span, a');
+      for (var t = 0; t < texts.length; t++) {
+        var raw = String(texts[t].textContent || '').trim();
+        if (/^@[A-Za-z0-9_]{1,20}$/.test(raw)) {
+          screenName = raw.slice(1);
+          break;
+        }
+      }
+      if (!screenName) {
+        var timeLink = owned(article, 'a[id$="-time"][href*="/status/"]')[0];
+        var href = timeLink && timeLink.getAttribute('href') || '';
+        var hm = href.match(/^\/([A-Za-z0-9_]{1,20})\/status\/\d+/);
+        if (hm) screenName = hm[1];
+      }
+      return { name: name, screenName: screenName };
+    }
     var spans = block.querySelectorAll('span');
     for (var i = 0; i < spans.length; i++) {
       var text = String(spans[i].textContent || '').trim();
@@ -198,12 +227,24 @@
     var timeEl = owned(article, 'time')[0];
     var createdAt = (timeEl && timeEl.getAttribute('datetime')) || XVM.snowflakeToIso(id);
     if (!createdAt) return null;
-    var group = owned(article, '[role="group"]')[0];
-    var labeled = XVM.parseLabeledCounts(group ? group.getAttribute('aria-label') || '' : '');
+    var groups = owned(article, '[role="group"]');
+    var labeled = { replies: null, retweets: null, likes: null, bookmarks: null, views: null };
+    for (var g = 0; g < groups.length; g++) {
+      var parsed = XVM.parseLabeledCounts(groups[g].getAttribute('aria-label') || '');
+      if (parsed.views) { labeled = parsed; break; }
+      if (!labeled.views && (parsed.likes || parsed.replies)) labeled = parsed;
+    }
     var analytics = owned(article, 'a[href*="/analytics"]')[0];
     var views = 0;
     if (analytics) views = XVM.parseLooseCount(analytics.getAttribute('aria-label') || analytics.textContent || '');
     if (!views) views = labeled.views || 0;
+    if (!views) {
+      var viewNodes = owned(article, '[aria-label*="view"], [aria-label*="查看"], [aria-label*="浏览"]');
+      for (var v = 0; v < viewNodes.length; v++) {
+        var fromLabel = XVM.parseLabeledCounts(viewNodes[v].getAttribute('aria-label') || '');
+        if (fromLabel.views) { views = fromLabel.views; break; }
+      }
+    }
     if (!views) return null;
     var author = readAuthor(article);
     var textEl = owned(article, '[data-testid="tweetText"]')[0];
@@ -294,7 +335,9 @@
       badge.className = 'xvm-badge';
       badge.addEventListener('mouseenter', function () { showTip(badge); });
       badge.addEventListener('mouseleave', hideTip);
-      var caret = owned(article, '[data-testid="caret"]')[0];
+      var caret = owned(article, '[data-testid="caret"]')[0]
+        || owned(article, 'button[data-slot="xds-menu-trigger"]')[0]
+        || owned(article, 'button[aria-label="More"], button[aria-label="更多"]')[0];
       if (caret && row.contains(caret)) row.insertBefore(badge, caret);
       else row.appendChild(badge);
     }
@@ -356,8 +399,19 @@
 
   function applyBoardPosition() {
     if (!board || !settings.leaderboardPos) return;
-    board.style.left = settings.leaderboardPos.left + 'px';
-    board.style.top = settings.leaderboardPos.top + 'px';
+    var left = settings.leaderboardPos.left;
+    var top = settings.leaderboardPos.top;
+    var width = board.offsetWidth || 300;
+    var height = board.offsetHeight || 160;
+    var offscreen = left > window.innerWidth - 48 || top > window.innerHeight - 48 || left + width < 48 || top + height < 24;
+    if (offscreen) {
+      board.style.left = '';
+      board.style.top = '';
+      board.style.right = '';
+      return;
+    }
+    board.style.left = left + 'px';
+    board.style.top = top + 'px';
     board.style.right = 'auto';
   }
 
@@ -384,7 +438,11 @@
       cornerSettings.className = 'xvm-open-settings';
       cornerSettings.textContent = '设置';
       cornerSettings.addEventListener('click', function () {
-        openPageSettings();
+        boardDismissed = false;
+        settings.leaderboard = true;
+        postSave({ leaderboard: true });
+        showBoardSettings(true);
+        schedule();
       });
       corner.append(restore, cornerSettings);
       document.body.appendChild(corner);
@@ -397,66 +455,50 @@
     return corner;
   }
 
+  var boardSettingsOpen = false;
+
   function fillPageSettings() {
-    if (!pageSettings) return;
-    var versionNode = pageSettings.querySelector('.xvm-set-version');
-    versionNode.textContent = pageVersion || '读取中';
-    var toggle = pageSettings.querySelector('.xvm-set-float');
+    if (!board) return;
+    var panel = board.querySelector('.xvm-lb-settings-panel');
+    if (!panel) return;
+    panel.querySelector('.xvm-set-version').textContent = pageVersion || chromeVersionFallback();
+    var toggle = panel.querySelector('.xvm-set-float');
     toggle.checked = settings.leaderboard !== false;
-    var opacity = pageSettings.querySelector('.xvm-set-opacity');
+    var opacity = panel.querySelector('.xvm-set-opacity');
     var percent = Math.round((Number(settings.panelOpacity) || 1) * 100);
     opacity.value = String(percent);
-    pageSettings.querySelector('.xvm-set-opacity-label').textContent = percent + '%';
-    var image = pageSettings.querySelector('.xvm-set-reward');
+    panel.querySelector('.xvm-set-opacity-label').textContent = percent + '%';
+    var image = panel.querySelector('.xvm-set-reward');
     if (rewardUrl && image.getAttribute('src') !== rewardUrl) {
       image.hidden = true;
       image.src = rewardUrl;
     }
   }
 
-  function openPageSettings() {
-    if (!pageSettings) {
-      pageSettings = document.createElement('section');
-      pageSettings.className = 'xvm-settings';
-      pageSettings.setAttribute('role', 'dialog');
-      pageSettings.setAttribute('aria-label', '设置');
-      pageSettings.innerHTML = ''
-        + '<div class="xvm-settings-head"><h2>设置</h2><button type="button" class="xvm-settings-close">完成</button></div>'
-        + '<section><h3>目前版本</h3><p class="xvm-set-version">读取中</p></section>'
-        + '<section><h3>赞赏码</h3><p>觉得好用的话，可以投喂一下作者</p><p>用微信扫一扫下面的赞赏码</p>'
-        + '<img class="xvm-set-reward" alt="微信赞赏码" hidden></section>'
-        + '<section><h3>悬浮开关</h3><label class="xvm-set-check"><input class="xvm-set-float" type="checkbox"> 显示本页流速</label>'
-        + '<p class="xvm-set-hint">关掉后，页面右上角还会留下「设置」。排行榜上的 × 只是暂时收起。</p></section>'
-        + '<section><h3>透明度调节</h3><label>透明度 <strong class="xvm-set-opacity-label">100%</strong>'
-        + '<input class="xvm-set-opacity" type="range" min="35" max="100" step="5" value="100"></label></section>';
-      document.body.appendChild(pageSettings);
-      var image = pageSettings.querySelector('.xvm-set-reward');
-      image.addEventListener('load', function () {
-        if (image.naturalWidth > 0) image.hidden = false;
-      });
-      image.addEventListener('error', function () {
-        image.hidden = true;
-      });
-      pageSettings.querySelector('.xvm-settings-close').addEventListener('click', function () {
-        pageSettings.hidden = true;
-      });
-      pageSettings.querySelector('.xvm-set-float').addEventListener('change', function (event) {
-        settings.leaderboard = event.target.checked;
-        if (settings.leaderboard) boardDismissed = false;
-        postSave({ leaderboard: settings.leaderboard });
-        fillPageSettings();
-        schedule();
-      });
-      pageSettings.querySelector('.xvm-set-opacity').addEventListener('input', function (event) {
-        var percent = Number(event.target.value);
-        settings.panelOpacity = percent / 100;
-        pageSettings.querySelector('.xvm-set-opacity-label').textContent = percent + '%';
-        applyPanelOpacity();
-        postSave({ panelOpacity: settings.panelOpacity });
-      });
+  function chromeVersionFallback() {
+    return '1.0.4';
+  }
+
+  function showBoardSettings(open) {
+    boardSettingsOpen = !!open;
+    var panel = ensureBoard();
+    var list = panel.querySelector('.xvm-lb-list');
+    var legend = panel.querySelector('.xvm-lb-legend');
+    var settingsPanel = panel.querySelector('.xvm-lb-settings-panel');
+    var settingsButton = panel.querySelector('.xvm-lb-settings');
+    list.hidden = boardSettingsOpen;
+    legend.hidden = boardSettingsOpen;
+    settingsPanel.hidden = !boardSettingsOpen;
+    settingsButton.textContent = boardSettingsOpen ? '返回' : '设置';
+    if (boardSettingsOpen) {
+      panel.hidden = false;
+      fillPageSettings();
     }
-    pageSettings.hidden = false;
-    fillPageSettings();
+  }
+
+  function openPageSettings() {
+    boardDismissed = false;
+    showBoardSettings(true);
   }
 
   function installDrag(panel) {
@@ -506,7 +548,15 @@
       + '<button type="button" class="xvm-lb-close" aria-label="暂时收起" title="暂时收起。点右上角「本页流速」或「设置」">×</button>'
       + '</div>'
       + '<ol class="xvm-lb-list"></ol>'
-      + '<p class="xvm-lb-legend">🌱 正常 · 🚀 有热度 · 🔥 爆帖</p>';
+      + '<p class="xvm-lb-legend">🌱 正常 · 🚀 有热度 · 🔥 爆帖</p>'
+      + '<div class="xvm-lb-settings-panel" hidden>'
+      + '<section><h3>目前版本</h3><p class="xvm-set-version">读取中</p></section>'
+      + '<section><h3>赞赏码</h3><p>觉得好用的话，可以投喂一下作者</p><p>用微信扫一扫下面的赞赏码</p>'
+      + '<img class="xvm-set-reward" alt="微信赞赏码" hidden></section>'
+      + '<section><h3>悬浮开关</h3><label class="xvm-set-check"><input class="xvm-set-float" type="checkbox"> 显示本页流速</label></section>'
+      + '<section><h3>透明度调节</h3><label>透明度 <strong class="xvm-set-opacity-label">100%</strong>'
+      + '<input class="xvm-set-opacity" type="range" min="35" max="100" step="5" value="100"></label></section>'
+      + '</div>';
     document.body.appendChild(board);
     installDrag(board);
     applyBoardPosition();
@@ -516,7 +566,28 @@
     });
     board.querySelector('.xvm-lb-settings').addEventListener('click', function (event) {
       event.stopPropagation();
-      openPageSettings();
+      showBoardSettings(!boardSettingsOpen);
+    });
+    var rewardImage = board.querySelector('.xvm-set-reward');
+    rewardImage.addEventListener('load', function () {
+      if (rewardImage.naturalWidth > 0) rewardImage.hidden = false;
+    });
+    rewardImage.addEventListener('error', function () {
+      rewardImage.hidden = true;
+    });
+    board.querySelector('.xvm-set-float').addEventListener('change', function (event) {
+      settings.leaderboard = event.target.checked;
+      if (settings.leaderboard) boardDismissed = false;
+      postSave({ leaderboard: settings.leaderboard });
+      fillPageSettings();
+      schedule();
+    });
+    board.querySelector('.xvm-set-opacity').addEventListener('input', function (event) {
+      var percent = Number(event.target.value);
+      settings.panelOpacity = percent / 100;
+      board.querySelector('.xvm-set-opacity-label').textContent = percent + '%';
+      applyPanelOpacity();
+      postSave({ panelOpacity: settings.panelOpacity });
     });
     board.querySelector('.xvm-lb-close').addEventListener('click', function (event) {
       event.stopPropagation();
@@ -540,7 +611,7 @@
       event.stopPropagation();
       var id = row.dataset.id || '';
       var article = null;
-      var articles = document.querySelectorAll('article[data-testid="tweet"]');
+      var articles = postArticles();
       for (var i = 0; i < articles.length; i++) {
         if (articles[i].dataset.xvmId === id) {
           article = articles[i];
@@ -579,7 +650,12 @@
     }
     if (corner) corner.hidden = true;
     var panel = ensureBoard();
-    panel.hidden = items.length === 0;
+    panel.hidden = false;
+    if (boardSettingsOpen) {
+      showBoardSettings(true);
+      panel.querySelector('.xvm-lb-count').textContent = String(items.length);
+      return;
+    }
     panel.querySelector('.xvm-lb-count').textContent = String(items.length);
     var list = panel.querySelector('.xvm-lb-list');
     var sig = items.map(function (item) {
@@ -592,6 +668,13 @@
     }
     list.dataset.sig = sig;
     list.replaceChildren();
+    if (!items.length) {
+      var empty = document.createElement('li');
+      empty.className = 'xvm-lb-empty';
+      empty.textContent = '正在读取本页帖子的流速';
+      list.appendChild(empty);
+      return;
+    }
     items.forEach(function (item, index) {
       var li = document.createElement('li');
       li.className = 'xvm-lb-item xvm-tier-' + item.tier + (item.id === selectedId ? ' xvm-lb-item-selected' : '');
@@ -631,7 +714,7 @@
 
   function render() {
     if (typeof document === 'undefined' || !document || !document.body) return;
-    var articles = document.querySelectorAll('article[data-testid="tweet"]');
+    var articles = postArticles();
     var ranked = [];
     for (var i = 0; i < articles.length; i++) {
       var article = articles[i];

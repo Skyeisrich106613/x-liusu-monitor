@@ -1,13 +1,9 @@
 {
   "manifest_version": 3,
   "name": "流速监视",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "description": "在 X 时间线上显示每条帖子的平均浏览流速、爆帖指数、收藏数，以及当前页面的流速排行榜。",
   "permissions": ["storage"],
-  "options_ui": {
-    "page": "settings.html",
-    "open_in_tab": true
-  },
   "web_accessible_resources": [
     {
       "resources": ["icons/wechat-reward.png"],

@@ -227,12 +227,24 @@
   function extractTweet(result) {
     var tweet = unwrapTweet(result);
     var legacy = tweet && tweet.legacy;
+    if (!legacy && tweet && tweet.details) {
+      legacy = {
+        id_str: tweet.rest_id,
+        created_at: tweet.details.created_at_ms ? new Date(Number(tweet.details.created_at_ms)).toISOString() : '',
+        full_text: tweet.details.full_text || '',
+        favorite_count: tweet.counts && tweet.counts.favorite_count,
+        retweet_count: tweet.counts && tweet.counts.retweet_count,
+        reply_count: tweet.counts && tweet.counts.reply_count,
+        bookmark_count: tweet.counts && tweet.counts.bookmark_count,
+      };
+    }
     if (!legacy) return null;
     if (legacy.promotedMetadata || legacy.promoted_metadata || tweet.promotedMetadata || tweet.promoted_metadata) {
       return null;
     }
     var views = tweet.views;
-    if (!views || views.state !== 'EnabledWithCount') return null;
+    if (!views || views.count == null || views.count === '') return null;
+    if (views.state && views.state !== 'EnabledWithCount') return null;
     var viewCount = Number.parseInt(views.count, 10);
     if (!Number.isFinite(viewCount) || viewCount <= 0) return null;
     var id = String(legacy.id_str || tweet.rest_id || '');

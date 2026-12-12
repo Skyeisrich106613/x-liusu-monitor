@@ -13,7 +13,12 @@
 
   function publish() {
     chrome.storage.local.get(null, function (stored) {
-      var settings = Object.assign({}, DEFAULTS, stored || {});
+      stored = stored || {};
+      if (!stored.restoredFloatV5) {
+        stored.leaderboard = true;
+        chrome.storage.local.set({ leaderboard: true, restoredFloatV5: true });
+      }
+      var settings = Object.assign({}, DEFAULTS, stored);
       window.postMessage({
         source: 'xvm-zh-bridge',
         type: 'settings',

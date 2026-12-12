@@ -13,10 +13,77 @@
       <h1>流速监视</h1>
       <p>时间线上每条帖子的平均浏览流速</p>
     </div>
+    <button id="open-settings" type="button">设置</button>
   </header>
-  <button id="open-settings" type="button">设置</button>
-  <p class="hint">版本、赞赏码、悬浮开关和透明度都在设置里。页面排行榜标题上的「设置」打开的是同一个地方。</p>
-  <p class="hint">排行榜上的 × 只是暂时收起。点右上角「本页流速」，或刷新页面，就能展开。</p>
+
+  <div id="main-view">
+  <section class="tiers" aria-label="流速分级">
+    <span class="pill pill-green">🌱 &lt; 1,000/h 正常</span>
+    <span class="pill pill-orange">🚀 1,000–10,000/h 有热度</span>
+    <span class="pill pill-red">🔥 ≥ 10,000/h 爆帖</span>
+  </section>
+
+  <form id="settings">
+    <label class="check">
+      <input id="leaderboard" type="checkbox">
+      <span>显示本页流速排行榜</span>
+    </label>
+    <p class="hint">页面上的 × 只是暂时收起，右上角会出现「本页流速」，点它或刷新就能展开。取消这里的勾选才会一直关闭；重新勾上，排行榜会马上回来。</p>
+    <label>
+      <span>排行榜透明度 <strong id="opacity-label">100%</strong></span>
+      <input id="opacity" type="range" min="35" max="100" step="5" value="100">
+    </label>
+    <label>
+      <span>有热度阈值（次/小时）</span>
+      <input id="trending" type="number" min="1" step="1" required>
+    </label>
+    <label>
+      <span>爆帖阈值（次/小时）</span>
+      <input id="viral" type="number" min="2" step="1" required>
+    </label>
+    <label>
+      <span>排行条数</span>
+      <input id="limit" type="number" min="1" max="50" step="1" required>
+    </label>
+    <div class="actions">
+      <button type="submit">保存</button>
+      <span id="status" role="status"></span>
+    </div>
+  </form>
+
+  <p class="note">悬停徽章可看爆帖指数。指数按流速 40%、互动率 25%、转发/点赞 20%、收藏/点赞 15% 加权，满分分别为 50,000/h、10%、50%、30%。</p>
+  </div>
+
+  <section id="settings-view" hidden>
+    <button id="settings-back" type="button">返回</button>
+    <h2>设置</h2>
+    <section>
+      <h3>目前版本</h3>
+      <p id="version">读取中</p>
+    </section>
+    <section class="reward">
+      <h3>赞赏码</h3>
+      <p>觉得好用的话，可以投喂一下作者</p>
+      <p>用微信扫一扫下面的赞赏码</p>
+      <img id="wechat-reward" alt="微信赞赏码" src="icons/wechat-reward.png">
+    </section>
+    <section>
+      <h3>悬浮开关</h3>
+      <label class="check">
+        <input id="settings-leaderboard" type="checkbox">
+        <span>显示本页流速</span>
+      </label>
+    </section>
+    <section>
+      <h3>透明度调节</h3>
+      <label>
+        <span>透明度 <strong id="settings-opacity-label">100%</strong></span>
+        <input id="settings-opacity" type="range" min="35" max="100" step="5" value="100">
+      </label>
+    </section>
+  </section>
+
+  <script src="src/metrics.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

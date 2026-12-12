@@ -344,3 +344,45 @@ article.xvm-linked {
   outline-offset: -2px;
   border-radius: 12px;
 }
+
+.xvm-lb-list[hidden],
+.xvm-lb-legend[hidden],
+.xvm-lb-settings-panel[hidden] {
+  display: none;
+}
+
+.xvm-lb-settings-panel {
+  padding: 10px 12px 14px;
+}
+
+.xvm-lb-settings-panel h3 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+}
+
+.xvm-lb-settings-panel p {
+  margin: 0;
+  color: #8b98a5;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.xvm-lb-settings-panel .xvm-set-reward {
+  display: block;
+  width: 180px;
+  height: auto;
+  margin: 8px auto 0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.xvm-lb-settings-panel .xvm-set-reward[hidden] {
+  display: none;
+}
+
+.xvm-lb-empty {
+  padding: 12px;
+  color: #8b98a5;
+  font-size: 12px;
+  list-style: none;
+}
