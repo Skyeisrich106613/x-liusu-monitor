@@ -169,19 +169,61 @@
     return '';
   }
 
-  function headerRow(article) {
-    var caret = owned(article, '[data-testid="caret"]')[0]
-      || owned(article, 'button[data-slot="xds-menu-trigger"]')[0]
-      || owned(article, 'button[aria-label="More"], button[aria-label="更多"]')[0];
-    var name = owned(article, '[data-testid="User-Name"]')[0];
-    if (caret) {
+  function headerCaret(article) {
+    var classic = owned(article, '[data-testid="caret"]')[0];
+    if (classic) return classic;
+    var triggers = owned(article, 'button[data-slot="xds-menu-trigger"], button[aria-label="More"], button[aria-label="更多"]');
+    for (var i = 0; i < triggers.length; i++) {
+      if (!triggers[i].closest('[role="group"]')) return triggers[i];
+    }
+    return null;
+  }
+
+  function authorAnchor(article) {
+    return owned(article, '[data-testid="User-Name"]')[0]
+      || owned(article, '.x-middot-group')[0]
+      || owned(article, '[id$="-author"]')[0]
+      || owned(article, '[data-anchor-to-hovered-child]')[0]
+      || null;
+  }
+
+  function isFlexRow(el) {
+    var cs = window.getComputedStyle(el);
+    return (cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexDirection.indexOf('row') === 0;
+  }
+
+  function directChild(parent, node) {
+    while (node && node.parentElement !== parent) node = node.parentElement;
+    return node;
+  }
+
+  // row: the header line holding the author block and the header buttons.
+  // before: the direct child of row that holds the buttons; the badge goes
+  // right in front of it so it sits next to Grok / "...".
+  // after: the node the velocity bar is placed after (directly under the author line).
+  function headerParts(article) {
+    var caret = headerCaret(article);
+    var author = authorAnchor(article);
+    if (caret && author) {
       var node = caret.parentElement;
-      while (node && node !== article) {
-        if (!name || node.contains(name)) return node;
-        node = node.parentElement;
+      while (node && node !== article && !node.contains(author)) node = node.parentElement;
+      if (node && node !== article) {
+        if (isFlexRow(node)) return { row: node, before: directChild(node, caret), after: node };
+        var group = caret.parentElement;
+        return { row: group, before: group.firstElementChild, after: directChild(node, author) || node };
       }
     }
-    return name ? name.parentElement : null;
+    if (caret) {
+      var g = caret.parentElement;
+      return { row: g, before: g.firstElementChild, after: author || g };
+    }
+    if (author && author.parentElement) return { row: author.parentElement, before: null, after: author };
+    return null;
+  }
+
+  function headerRow(article) {
+    var parts = headerParts(article);
+    return parts ? parts.row : null;
   }
 
   function readAuthor(article) {
@@ -318,29 +360,32 @@
   }
 
   function renderBadge(article, data, scored) {
-    var row = headerRow(article);
-    if (!row) return;
+    var parts = headerParts(article);
+    if (!parts) return;
+    var row = parts.row;
     var tier = XVM.tierForVelocity(scored.velocity, settings);
     var meta = XVM.TIER_META[tier];
     var badge = null;
-    var children = row.children;
-    for (var i = 0; i < children.length; i++) {
-      if (children[i].classList && children[i].classList.contains('xvm-badge')) {
-        badge = children[i];
-        break;
-      }
+    var found = owned(article, '.xvm-badge');
+    for (var i = 0; i < found.length; i++) {
+      if (!badge && found[i].parentElement === row) badge = found[i];
+      else found[i].remove();
     }
     if (!badge) {
       badge = document.createElement('span');
       badge.className = 'xvm-badge';
       badge.addEventListener('mouseenter', function () { showTip(badge); });
       badge.addEventListener('mouseleave', hideTip);
-      var caret = owned(article, '[data-testid="caret"]')[0]
-        || owned(article, 'button[data-slot="xds-menu-trigger"]')[0]
-        || owned(article, 'button[aria-label="More"], button[aria-label="更多"]')[0];
-      if (caret && row.contains(caret)) row.insertBefore(badge, caret);
-      else row.appendChild(badge);
     }
+    var before = parts.before && parts.before.parentElement === row ? parts.before : null;
+    if (before) {
+      if (badge.parentElement !== row || badge.nextElementSibling !== before) row.insertBefore(badge, before);
+    } else if (badge.parentElement !== row) {
+      row.appendChild(badge);
+    }
+    var alignItems = window.getComputedStyle(row).alignItems;
+    badge.classList.toggle('xvm-badge--top', alignItems === 'flex-start' || alignItems === 'start');
+    renderBar(article, parts, scored, tier, meta);
     var label = meta.icon + ' ' + XVM.formatCompact(scored.velocity) + '/h';
     badge.dataset.tip = tipText(data, scored, tier);
     badge.dataset.tier = tier;
@@ -349,10 +394,56 @@
     var stamp = tier + '|' + label + '|' + scored.score;
     if (badge.dataset.stamp === stamp) return;
     badge.dataset.stamp = stamp;
-    badge.className = 'xvm-badge xvm-badge--' + tier;
+    badge.className = 'xvm-badge xvm-badge--' + tier + (badge.classList.contains('xvm-badge--top') ? ' xvm-badge--top' : '');
     badge.textContent = label;
     badge.title = meta.label + ' · 每小时浏览 ' + XVM.formatCompact(scored.velocity);
     badge.setAttribute('aria-label', badge.title);
+  }
+
+  // Short pill under the author line: width grows with velocity on a log scale,
+  // fitted to the earlier reference (about 32% of the text column at 1.3k/h,
+  // about 48% at 14.1k/h), never wider than 58% of the column, never narrower
+  // than its own label.
+  function barWidth(velocity, columnWidth, minWidth) {
+    var v = Math.max(0, Number(velocity) || 0);
+    var ratio = -0.165 + 0.1546 * Math.log10(1 + v);
+    ratio = Math.max(0.12, Math.min(0.58, ratio));
+    var w = Math.round(columnWidth * ratio);
+    w = Math.max(w, Math.ceil(minWidth));
+    return Math.min(w, Math.round(columnWidth * 0.58));
+  }
+
+  function renderBar(article, parts, scored, tier, meta) {
+    var anchor = parts.after;
+    if (!anchor || !anchor.parentElement) return;
+    var host = anchor.parentElement;
+    var bar = null;
+    var found = owned(article, '.xvm-bar');
+    for (var i = 0; i < found.length; i++) {
+      if (!bar && found[i].parentElement === host && found[i].previousElementSibling === anchor) bar = found[i];
+      else found[i].remove();
+    }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.className = 'xvm-bar';
+      bar.innerHTML = '<span class="xvm-bar-fill"></span><span class="xvm-bar-text"></span>';
+      host.insertBefore(bar, anchor.nextSibling);
+    }
+    var text = meta.icon + ' ' + XVM.formatCompact(scored.velocity) + '/h';
+    var columnWidth = host.getBoundingClientRect().width || anchor.getBoundingClientRect().width || 0;
+    var stamp = tier + '|' + text + '|' + Math.round(scored.velocity) + '|' + Math.round(columnWidth);
+    if (bar.dataset.stamp === stamp) return;
+    bar.dataset.stamp = stamp;
+    bar.className = 'xvm-bar xvm-bar--' + tier;
+    bar.firstChild.style.width = '100%';
+    bar.lastChild.textContent = text;
+    bar.style.width = '';
+    var label = bar.lastChild;
+    var cs = window.getComputedStyle(bar);
+    var minWidth = label.scrollWidth + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + 2;
+    if (columnWidth > 0) bar.style.width = barWidth(scored.velocity, columnWidth, minWidth) + 'px';
+    else bar.style.width = Math.ceil(minWidth) + 'px';
+    bar.title = meta.label + ' · 每小时浏览 ' + XVM.formatCompact(scored.velocity);
   }
 
   function renderBookmark(article, data) {
@@ -476,7 +567,7 @@
   }
 
   function chromeVersionFallback() {
-    return '1.0.4';
+    return '1.0.6';
   }
 
   function showBoardSettings(open) {
@@ -767,7 +858,7 @@
       var list = board.querySelector('.xvm-lb-list');
       if (list) list.dataset.sig = '';
     }
-    document.querySelectorAll('.xvm-badge').forEach(function (badge) {
+    document.querySelectorAll('.xvm-badge, .xvm-bar').forEach(function (badge) {
       delete badge.dataset.stamp;
     });
     schedule();
